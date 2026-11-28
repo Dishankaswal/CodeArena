@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import ContestCard from '../components/ContestCard'
 import { supabase } from '../supabaseClient'
 import './Home.css'
@@ -7,12 +7,22 @@ function Home({ user }) {
   const [contests, setContests] = useState([])
   const [activeTab, setActiveTab] = useState('running')
   const [loading, setLoading] = useState(true)
+  const [now, setNow] = useState(() => Date.now())
 
   useEffect(() => {
-    fetchContests()
-  }, [])
+    const nextBoundary = contests
+      .flatMap(contest => [contest.startTime, contest.startTime + (2 * 60 * 60 * 1000)])
+      .filter(boundary => boundary > now)
+      .sort((a, b) => a - b)[0]
 
-  const fetchContests = async () => {
+    if (!nextBoundary) return
+
+    const delay = Math.min(nextBoundary - now + 50, 60000)
+    const timer = setTimeout(() => setNow(Date.now()), delay)
+    return () => clearTimeout(timer)
+  }, [contests, now])
+
+  const fetchContests = useCallback(async () => {
     try {
       setLoading(true)
       // Fetch contests with registration counts
@@ -77,7 +87,11 @@ function Home({ user }) {
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
+
+  useEffect(() => {
+    fetchContests()
+  }, [fetchContests])
 
   const handleRegister = async (contestId) => {
     if (!user) return
@@ -123,7 +137,6 @@ function Home({ user }) {
     }
   }
 
-  const now = Date.now()
   const runningContests = contests.filter(c => {
     const endTime = c.startTime + (2 * 60 * 60 * 1000) // 2 hours
     return c.startTime <= now && endTime > now
