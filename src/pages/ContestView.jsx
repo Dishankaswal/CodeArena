@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
 import CodeCompiler from '../components/CodeCompiler'
@@ -13,23 +13,17 @@ function ContestView({ user }) {
   const [loading, setLoading] = useState(true)
   const [timeLeft, setTimeLeft] = useState('')
   const [selectedQuestion, setSelectedQuestion] = useState(null)
-
-  useEffect(() => {
-    if (!user) {
-      navigate('/login')
-      return
-    }
-    fetchContestData()
-  }, [contestId, user])
+  const [now, setNow] = useState(() => Date.now())
 
   useEffect(() => {
     if (!contest) return
 
     const timer = setInterval(() => {
-      const now = Date.now()
+      const currentTime = Date.now()
       const startTime = new Date(contest.start_time).getTime()
       const endTime = startTime + (2 * 60 * 60 * 1000)
-      const diff = endTime - now
+      const diff = endTime - currentTime
+      setNow(currentTime)
 
       if (diff <= 0) {
         setTimeLeft('Contest Ended')
@@ -46,7 +40,7 @@ function ContestView({ user }) {
     return () => clearInterval(timer)
   }, [contest])
 
-  const fetchContestData = async () => {
+  const fetchContestData = useCallback(async () => {
     try {
       setLoading(true)
 
@@ -87,7 +81,15 @@ function ContestView({ user }) {
     } finally {
       setLoading(false)
     }
-  }
+  }, [contestId, user])
+
+  useEffect(() => {
+    if (!user) {
+      navigate('/login')
+      return
+    }
+    fetchContestData()
+  }, [contestId, user, navigate, fetchContestData])
 
   const handleRegister = async () => {
     try {
@@ -107,7 +109,6 @@ function ContestView({ user }) {
 
   const isContestRunning = () => {
     if (!contest) return false
-    const now = Date.now()
     const startTime = new Date(contest.start_time).getTime()
     const endTime = startTime + (2 * 60 * 60 * 1000)
     return startTime <= now && endTime > now
@@ -115,7 +116,7 @@ function ContestView({ user }) {
 
   const hasContestStarted = () => {
     if (!contest) return false
-    return new Date(contest.start_time).getTime() <= Date.now()
+    return new Date(contest.start_time).getTime() <= now
   }
 
   if (loading) {
@@ -235,9 +236,9 @@ function ContestView({ user }) {
               <div className="compiler-header-title">
                 <h3>💻 Code Editor</h3>
               </div>
-              <CodeCompiler 
-                questionId={selectedQuestion.id} 
-                testCases={selectedQuestion.test_cases || []}
+              <CodeCompiler
+                questionId={selectedQuestion.id}
+                testCaseCount={selectedQuestion.test_case_count}
               />
             </div>
           </div>

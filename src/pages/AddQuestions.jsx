@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
 import './AddQuestions.css'
@@ -22,12 +22,7 @@ function AddQuestions({ user }) {
   const [geminiApiKey, setGeminiApiKey] = useState(localStorage.getItem('gemini_api_key') || '')
   const navigate = useNavigate()
 
-  useEffect(() => {
-    fetchContest()
-    fetchQuestions()
-  }, [contestId])
-
-  const fetchContest = async () => {
+  const fetchContest = useCallback(async () => {
     try {
       const { data, error } = await supabase
         .from('contests')
@@ -47,9 +42,9 @@ function AddQuestions({ user }) {
       console.error('Error fetching contest:', error)
       setError('Failed to load contest')
     }
-  }
+  }, [contestId, user])
 
-  const fetchQuestions = async () => {
+  const fetchQuestions = useCallback(async () => {
     try {
       const { data, error } = await supabase
         .from('contest_questions')
@@ -62,7 +57,12 @@ function AddQuestions({ user }) {
     } catch (error) {
       console.error('Error fetching questions:', error)
     }
-  }
+  }, [contestId])
+
+  useEffect(() => {
+    fetchContest()
+    fetchQuestions()
+  }, [fetchContest, fetchQuestions])
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -79,19 +79,17 @@ function AddQuestions({ user }) {
       // Filter out empty test cases
       const validTestCases = testCases.filter(tc => tc.input.trim() || tc.output.trim())
 
-      const { error: insertError } = await supabase
-        .from('contest_questions')
-        .insert({
-          contest_id: contestId,
-          title: formData.title,
-          description: formData.description,
-          difficulty: formData.difficulty,
-          points: formData.points,
-          order_index: questions.length,
-          test_cases: validTestCases.length > 0 ? validTestCases : null
-        })
+      const { error: createError } = await supabase.rpc('create_contest_question', {
+        p_contest_id: contestId,
+        p_title: formData.title,
+        p_description: formData.description,
+        p_difficulty: formData.difficulty,
+        p_points: formData.points,
+        p_order_index: questions.length,
+        p_test_cases: validTestCases
+      })
 
-      if (insertError) throw insertError
+      if (createError) throw createError
 
       setFormData({
         title: '',

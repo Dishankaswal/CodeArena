@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
 import './ContestCard.css'
@@ -38,11 +38,7 @@ function ContestCard({ contest, user, onRegister, isPast, isRunning }) {
     return () => clearInterval(timer)
   }, [contest.startTime, isPast])
 
-  useEffect(() => {
-    checkRegistrationStatus()
-  }, [contest.id, user])
-
-  const checkRegistrationStatus = async () => {
+  const checkRegistrationStatus = useCallback(async () => {
     if (!user || !contest.id) return
 
     try {
@@ -62,7 +58,11 @@ function ContestCard({ contest, user, onRegister, isPast, isRunning }) {
     } catch (error) {
       console.error('Error checking registration status:', error)
     }
-  }
+  }, [contest.id, user])
+
+  useEffect(() => {
+    checkRegistrationStatus()
+  }, [checkRegistrationStatus])
 
   const handleRegisterClick = async () => {
     if (!user || loadingRegistration) return

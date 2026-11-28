@@ -1,15 +1,14 @@
 import { useState } from 'react'
+import { supabase } from '../supabaseClient'
 import './CodeCompiler.css'
 
-function CodeCompiler({ questionId, language = 'javascript', testCases = [] }) {
+function CodeCompiler({ questionId, language = 'javascript', testCaseCount = 0 }) {
   const [code, setCode] = useState(getDefaultCode(language))
   const [output, setOutput] = useState('')
   const [isRunning, setIsRunning] = useState(false)
   const [selectedLanguage, setSelectedLanguage] = useState(language)
   const [stdin, setStdin] = useState('')
   const [showInput, setShowInput] = useState(false)
-  const [testResults, setTestResults] = useState([])
-  const [showTestCases, setShowTestCases] = useState(testCases.length > 0)
 
   const languages = [
     { id: 'javascript', name: 'JavaScript', version: '18.15.0' },
@@ -142,89 +141,52 @@ solution();`,
   }
 
   const runTestCases = async () => {
-    if (testCases.length === 0) {
+    if (testCaseCount === 0) {
       alert('No test cases available for this problem')
       return
     }
 
     setIsRunning(true)
     setOutput('Running test cases...')
-    setTestResults([])
 
-    const results = []
+    try {
+      const { data, error } = await supabase.functions.invoke('judge-contest-question', {
+        body: {
+          questionId,
+          code,
+          language: selectedLanguage,
+        },
+      })
 
-    for (let i = 0; i < testCases.length; i++) {
-      const testCase = testCases[i]
-      
-      try {
-        const response = await fetch('https://emkc.org/api/v2/piston/execute', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            language: selectedLanguage,
-            version: languages.find(l => l.id === selectedLanguage)?.version || '*',
-            files: [
-              {
-                name: getFileName(selectedLanguage),
-                content: code,
-              },
-            ],
-            stdin: testCase.input,
-          }),
-        })
+      if (error) throw error
+      if (!data || !Array.isArray(data.results)) throw new Error('Invalid judging response')
 
-        const data = await response.json()
+      let summary = `\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n`
+      summary += `   TEST RESULTS: ${data.passed}/${data.total} PASSED\n`
+      summary += `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n`
 
-        if (data.run) {
-          const actualOutput = (data.run.stdout || '').trim()
-          const expectedOutput = testCase.output.trim()
-          const passed = actualOutput === expectedOutput
+      data.results.forEach(result => {
+        summary += `Test Case ${result.testCase}: ${result.passed ? '✅ PASSED' : '❌ FAILED'}\n\n`
+      })
 
-          results.push({
-            testCase: i + 1,
-            input: testCase.input,
-            expectedOutput: expectedOutput,
-            actualOutput: actualOutput,
-            passed: passed,
-            error: data.run.stderr || null,
-          })
+      setOutput(summary)
+    } catch (error) {
+      console.error('Error running hidden test cases:', error)
+      let message = error.message || 'Unable to run hidden test cases'
+
+      if (typeof error.context?.json === 'function') {
+        try {
+          const responseBody = await error.context.json()
+          message = responseBody.error || message
+        } catch {
+          message = error.message || 'Unable to run hidden test cases'
         }
-      } catch (error) {
-        results.push({
-          testCase: i + 1,
-          input: testCase.input,
-          expectedOutput: testCase.output,
-          actualOutput: '',
-          passed: false,
-          error: error.message,
-        })
       }
+
+      setOutput('❌ Error: ' + message)
+    } finally {
+      setIsRunning(false)
     }
-
-    setTestResults(results)
-    
-    const passedCount = results.filter(r => r.passed).length
-    const totalCount = results.length
-    
-    let summary = `\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n`
-    summary += `   TEST RESULTS: ${passedCount}/${totalCount} PASSED\n`
-    summary += `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n`
-    
-    results.forEach((result, index) => {
-      summary += `Test Case ${result.testCase}: ${result.passed ? '✅ PASSED' : '❌ FAILED'}\n`
-      summary += `Input: ${result.input || '(empty)'}\n`
-      summary += `Expected: ${result.expectedOutput || '(empty)'}\n`
-      summary += `Got: ${result.actualOutput || '(empty)'}\n`
-      if (result.error) {
-        summary += `Error: ${result.error}\n`
-      }
-      summary += `\n`
-    })
-
-    setOutput(summary)
-    setIsRunning(false)
   }
 
   const submitSolution = () => {
@@ -304,16 +266,16 @@ solution();`,
         >
           {isRunning ? '⏳ Running...' : '▶️ Run Code'}
         </button>
-        {testCases.length > 0 && (
-          <button 
-            className="btn-test" 
+        {testCaseCount > 0 && (
+          <button
+            className="btn-test"
             onClick={runTestCases}
             disabled={isRunning}
           >
-            {isRunning ? '⏳ Testing...' : '🧪 Run Tests'}
+            {isRunning ? '⏳ Testing...' : `🧪 Run Tests (${testCaseCount})`}
           </button>
         )}
-        <button 
+        <button
           className="btn-submit" 
           onClick={submitSolution}
           disabled={isRunning}
@@ -321,44 +283,6 @@ solution();`,
           ✅ Submit Solution
         </button>
       </div>
-
-      {testCases.length > 0 && (
-        <div className="test-cases-display">
-          <button 
-            className="btn-toggle-tests"
-            onClick={() => setShowTestCases(!showTestCases)}
-          >
-            {showTestCases ? '▼' : '▶'} Test Cases ({testCases.length})
-          </button>
-          
-          {showTestCases && (
-            <div className="test-cases-list">
-              {testCases.map((tc, index) => (
-                <div key={index} className="test-case-display-item">
-                  <div className="test-case-display-header">
-                    <span className="test-case-label">Test Case {index + 1}</span>
-                    {testResults[index] && (
-                      <span className={`test-result-badge ${testResults[index].passed ? 'passed' : 'failed'}`}>
-                        {testResults[index].passed ? '✅ Passed' : '❌ Failed'}
-                      </span>
-                    )}
-                  </div>
-                  <div className="test-case-display-content">
-                    <div className="test-case-io">
-                      <strong>Input:</strong>
-                      <pre>{tc.input || '(empty)'}</pre>
-                    </div>
-                    <div className="test-case-io">
-                      <strong>Expected Output:</strong>
-                      <pre>{tc.output || '(empty)'}</pre>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
 
       {output && (
         <div className="output-section">
