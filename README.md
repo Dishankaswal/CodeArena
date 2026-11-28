@@ -36,20 +36,23 @@ CodeArena is a full-stack competitive programming platform inspired by platforms
 •	Hosting: GitHub Pages / Vercel (optional)
 ⚙️ Installation & Setup
 1. Clone the repo:
-   git clone https://github.com/YOUR_USERNAME/codearena.git
-   cd codearena
+   git clone https://github.com/Dishankaswal/CodeArena.git
+   cd CodeArena
 
 2. Install dependencies:
    npm install
 
-3. Create a .env file with Supabase credentials:
-   VITE_SUPABASE_URL=your_supabase_url
-   VITE_SUPABASE_KEY=your_supabase_key
+3. Copy the environment template:
+   cp .env.example .env
 
-4. Start the development server:
+4. Open .env and set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY
+   to your project's URL and publishable/anon key from the Supabase dashboard.
+   These values are visible in the browser; never use a privileged secret key.
+
+5. Start the development server:
    npm run dev
 
-5. Visit http://localhost:5173
+6. Visit http://localhost:5173
 🧠 Folder Structure
 📦 CodeArena
  ┣ 📂 src
