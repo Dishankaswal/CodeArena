@@ -154,6 +154,11 @@
   color: #000;
 }
 
+.contest-status.upcoming {
+  background: #ffd166;
+  color: #000;
+}
+
 @keyframes pulse-status {
   0%, 100% { transform: scale(1); }
   50% { transform: scale(1.05); }

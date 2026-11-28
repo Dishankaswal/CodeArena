@@ -1,6 +1,7 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
+import { canReadQuestions, loadVisibleQuestions } from '../lib/contestAccess'
 import CodeCompiler from '../components/CodeCompiler'
 import './ContestView.css'
 
@@ -13,6 +14,8 @@ function ContestView({ user }) {
   const [loading, setLoading] = useState(true)
   const [timeLeft, setTimeLeft] = useState('')
   const [selectedQuestion, setSelectedQuestion] = useState(null)
+  const [registrationError, setRegistrationError] = useState('')
+  const hasContestStartedRef = useRef(false)
 
   useEffect(() => {
     if (!user) {
@@ -25,11 +28,18 @@ function ContestView({ user }) {
   useEffect(() => {
     if (!contest) return
 
+    const startTime = new Date(contest.start_time).getTime()
+    hasContestStartedRef.current = Date.now() >= startTime
+
     const timer = setInterval(() => {
       const now = Date.now()
-      const startTime = new Date(contest.start_time).getTime()
       const endTime = startTime + (2 * 60 * 60 * 1000)
-      const diff = endTime - now
+      const diff = (now < startTime ? startTime : endTime) - now
+
+      if (now >= startTime && !hasContestStartedRef.current) {
+        hasContestStartedRef.current = true
+        fetchContestData()
+      }
 
       if (diff <= 0) {
         setTimeLeft('Contest Ended')
@@ -53,7 +63,7 @@ function ContestView({ user }) {
       // Fetch contest details
       const { data: contestData, error: contestError } = await supabase
         .from('contests')
-        .select('*')
+        .select('id, title, start_time, created_by')
         .eq('id', contestId)
         .single()
 
@@ -71,17 +81,13 @@ function ContestView({ user }) {
       if (regError && regError.code !== 'PGRST116') throw regError
       setIsRegistered(!!registrationData)
 
-      // Fetch questions if registered
-      if (registrationData) {
-        const { data: questionsData, error: questionsError } = await supabase
-          .from('contest_questions')
-          .select('*')
-          .eq('contest_id', contestId)
-          .order('order_index', { ascending: true })
-
-        if (questionsError) throw questionsError
-        setQuestions(questionsData || [])
-      }
+      const questionsData = await loadVisibleQuestions({
+        client: supabase,
+        contest: contestData,
+        userId: user.id,
+        isRegistered: registrationData
+      })
+      setQuestions(questionsData)
     } catch (error) {
       console.error('Error fetching contest data:', error)
     } finally {
@@ -90,6 +96,8 @@ function ContestView({ user }) {
   }
 
   const handleRegister = async () => {
+    setRegistrationError('')
+
     try {
       const { error } = await supabase
         .from('contest_registrations')
@@ -102,6 +110,7 @@ function ContestView({ user }) {
       await fetchContestData()
     } catch (error) {
       console.error('Error registering:', error)
+      setRegistrationError('Registration is only allowed before the contest starts.')
     }
   }
 
@@ -117,6 +126,12 @@ function ContestView({ user }) {
     if (!contest) return false
     return new Date(contest.start_time).getTime() <= Date.now()
   }
+
+  const canViewQuestions = canReadQuestions({
+    contest,
+    userId: user?.id,
+    isRegistered
+  })
 
   if (loading) {
     return (
@@ -134,7 +149,7 @@ function ContestView({ user }) {
     )
   }
 
-  if (!isRegistered) {
+  if (!isRegistered && !canViewQuestions) {
     return (
       <div className="contest-view-page">
         <div className="registration-required">
@@ -145,6 +160,7 @@ function ContestView({ user }) {
             <h3>{contest.title}</h3>
             <p>{new Date(contest.start_time).toLocaleString()}</p>
           </div>
+          {registrationError && <p className="error-message">{registrationError}</p>}
           {hasContestStarted() ? (
             <p className="contest-started-msg">This contest has already started</p>
           ) : (
@@ -157,7 +173,7 @@ function ContestView({ user }) {
     )
   }
 
-  if (!hasContestStarted()) {
+  if (!canViewQuestions) {
     return (
       <div className="contest-view-page">
         <div className="contest-not-started">
@@ -178,12 +194,12 @@ function ContestView({ user }) {
       <div className="contest-header-bar">
         <div className="contest-title-section">
           <h1>{contest.title}</h1>
-          <span className={`contest-status ${isContestRunning() ? 'live' : 'ended'}`}>
-            {isContestRunning() ? '🔴 LIVE' : '⚫ ENDED'}
+          <span className={`contest-status ${hasContestStarted() ? (isContestRunning() ? 'live' : 'ended') : 'upcoming'}`}>
+            {hasContestStarted() ? (isContestRunning() ? '🔴 LIVE' : '⚫ ENDED') : '🟡 UPCOMING'}
           </span>
         </div>
         <div className="contest-timer-section">
-          <span className="timer-label">Time Remaining:</span>
+          <span className="timer-label">{hasContestStarted() ? 'Time Remaining:' : 'Starts In:'}</span>
           <span className="timer-value">{timeLeft}</span>
         </div>
       </div>

@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test src",
+    "test:db": "node scripts/test-supabase-task3.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.78.0",

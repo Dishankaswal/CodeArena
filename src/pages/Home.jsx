@@ -19,7 +19,14 @@ function Home({ user }) {
       const { data: contestsData, error: contestsError } = await supabase
         .from('contests')
         .select(`
-          *,
+          id,
+          title,
+          start_time,
+          type,
+          description,
+          gradient,
+          created_by,
+          created_at,
           contest_registrations(count)
         `)
         .order('start_time', { ascending: true })
@@ -43,8 +50,7 @@ function Home({ user }) {
         registered: Array(contest.contest_registrations?.[0]?.count || 0)
           .fill()
           .map((_, i) => `user_${i}`), // Mock registered users for display
-        createdBy: contest.created_by,
-        createdByEmail: contest.created_by_email
+        createdBy: contest.created_by
       }))
 
       setContests(formattedContests)

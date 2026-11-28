@@ -45,10 +45,9 @@ function CreateContest({ user }) {
           type: formData.type,
           description: formData.description,
           gradient: gradients[Math.floor(Math.random() * gradients.length)],
-          created_by: user.id,
-          created_by_email: user.email
+          created_by: user.id
         })
-        .select()
+        .select('id')
         .single()
 
       if (insertError) throw insertError
