@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
+import { loadContestQuestions, nextQuestionOrderIndex } from '../lib/contestAccess'
 import './AddQuestions.css'
 
 function AddQuestions({ user }) {
@@ -31,7 +32,7 @@ function AddQuestions({ user }) {
     try {
       const { data, error } = await supabase
         .from('contests')
-        .select('*')
+        .select('id, title, start_time, created_by')
         .eq('id', contestId)
         .single()
 
@@ -51,14 +52,8 @@ function AddQuestions({ user }) {
 
   const fetchQuestions = async () => {
     try {
-      const { data, error } = await supabase
-        .from('contest_questions')
-        .select('*')
-        .eq('contest_id', contestId)
-        .order('order_index', { ascending: true })
-
-      if (error) throw error
-      setQuestions(data || [])
+      const data = await loadContestQuestions(supabase, contestId)
+      setQuestions(data)
     } catch (error) {
       console.error('Error fetching questions:', error)
     }
@@ -87,11 +82,17 @@ function AddQuestions({ user }) {
           description: formData.description,
           difficulty: formData.difficulty,
           points: formData.points,
-          order_index: questions.length,
+          order_index: nextQuestionOrderIndex(questions),
           test_cases: validTestCases.length > 0 ? validTestCases : null
         })
 
-      if (insertError) throw insertError
+      if (insertError) {
+        if (insertError.code === '23505') {
+          await fetchQuestions()
+          throw new Error('Another question was added concurrently. Review the order and try again.')
+        }
+        throw insertError
+      }
 
       setFormData({
         title: '',
@@ -204,7 +205,11 @@ Return ONLY the HTML content, no explanations or markdown.`,
   }
 
   if (!contest) {
-    return <div className="add-questions-page"><div className="loading">Loading...</div></div>
+    return (
+      <div className="add-questions-page">
+        <div className={error ? 'error-message' : 'loading'}>{error || 'Loading...'}</div>
+      </div>
+    )
   }
 
   return (

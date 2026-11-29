@@ -35,6 +35,8 @@ CodeArena is a full-stack competitive programming platform inspired by platforms
 •	Styling: Tailwind CSS
 •	Hosting: GitHub Pages / Vercel (optional)
 ⚙️ Installation & Setup
+Prerequisites: Node.js 22 or newer, as declared in `package.json` under `engines`.
+
 1. Clone the repo:
    git clone https://github.com/Dishankaswal/CodeArena.git
    cd CodeArena
@@ -53,6 +55,21 @@ CodeArena is a full-stack competitive programming platform inspired by platforms
    npm run dev
 
 6. Visit http://localhost:5173
+
+7. Run the dependency-free access tests and production build:
+   npm test
+   npm run build
+
+Task 3 restricts question rows to creators and registered contestants after the contest starts. Hidden test-case storage and server-side judging remain a separate follow-up; the current `test_cases` field is still available to clients that are allowed to read those rows.
+
+Database integration checks require a disposable Supabase instance with the reviewed migrations already applied. They create synthetic users and contests through the real Auth and REST APIs. Configure the instance's values in your shell (never commit them):
+   export SUPABASE_TEST_URL=http://127.0.0.1:54321
+   export SUPABASE_TEST_PUBLISHABLE_KEY=your-local-publishable-key
+   export SUPABASE_TEST_SECRET_KEY=your-local-secret-key
+   npm run test:db
+
+The suite is excluded from the default `npm test` command because it requires credentials and writes integration data. Remote database writes are refused by default; set `SUPABASE_ALLOW_REMOTE_TEST=true` only after independently confirming the configured project is disposable and approved for testing.
+
 🧠 Folder Structure
 📦 CodeArena
  ┣ 📂 src

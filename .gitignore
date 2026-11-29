@@ -43,3 +43,7 @@ lerna-debug.log*
 # Legacy local Supabase config (use .env instead)
 /supabase.config.js
 /supbase.config.js
+
+# Local Supabase runtime files
+supabase/.branches/
+supabase/.temp/start-secrets/
