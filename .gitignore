@@ -47,3 +47,6 @@ lerna-debug.log*
 # Local Supabase runtime files
 supabase/.branches/
 supabase/.temp/start-secrets/
+
+# Supabase CLI temporary files
+supabase/.temp/

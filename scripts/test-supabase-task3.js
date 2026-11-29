@@ -27,6 +27,14 @@ const futureStart = new Date(Date.now() + (60 * 60 * 1000)).toISOString()
 const pastStart = new Date(Date.now() - (60 * 60 * 1000)).toISOString()
 const contestFields = 'id,title,start_time,type,description,gradient,created_by,created_at'
 
+function describeResponse(data) {
+  return JSON.stringify(data, (key, value) => (
+    /token|secret|apikey|api_key|password|jwt/i.test(key) || /^key$/i.test(key)
+      ? '<redacted>'
+      : value
+  ))
+}
+
 async function api(path, {
   method = 'GET',
   token = publishableKey,
@@ -63,7 +71,7 @@ function expectStatus(result, expected, label) {
   const possibleStatuses = Array.isArray(expected) ? expected : [expected]
   assert.ok(
     possibleStatuses.includes(result.status),
-    `${label}: expected ${possibleStatuses.join(' or ')}, received ${result.status}: ${JSON.stringify(result.data)}`
+    `${label}: expected ${possibleStatuses.join(' or ')}, received ${result.status}: ${describeResponse(result.data)}`
   )
   console.log(`✓ ${label}`)
   return result.data
@@ -71,6 +79,29 @@ function expectStatus(result, expected, label) {
 
 function asRows(data) {
   return Array.isArray(data) ? data : [data]
+}
+
+function expectPermissionDenied(result, label) {
+  assert.ok(
+    [401, 403].includes(result.status),
+    `${label}: expected 401 or 403, received ${result.status}: ${describeResponse(result.data)}`
+  )
+  assert.equal(
+    result.data?.code,
+    '42501',
+    `${label}: expected code 42501, received ${result.data?.code}: ${describeResponse(result.data)}`
+  )
+  console.log(`✓ ${label} (code 42501)`)
+}
+
+function expectDeniedRows(result, label) {
+  if (result.status === 200) {
+    assert.deepEqual(result.data, [], `${label}: expected no rows`)
+    console.log(`✓ ${label} (HTTP 200, no rows)`)
+    return
+  }
+
+  expectPermissionDenied(result, label)
 }
 
 async function createUser(label) {
@@ -93,7 +124,7 @@ async function createUser(label) {
   return { id: user.id, token: session.access_token }
 }
 
-function insertContest(token, title, startTime, createdBy) {
+function insertContest(token, title, startTime, createdBy, extraFields = {}) {
   return api('/rest/v1/contests?select=id,created_by', {
     method: 'POST',
     token,
@@ -103,7 +134,8 @@ function insertContest(token, title, startTime, createdBy) {
       start_time: startTime,
       type: 'special',
       description: 'Task 3 integration data',
-      created_by: createdBy
+      created_by: createdBy,
+      ...extraFields
     }
   })
 }
@@ -183,12 +215,11 @@ async function main() {
 
   for (const token of [publishableKey, outsider.token]) {
     const label = token === publishableKey ? 'anonymous' : 'authenticated'
-    const deniedStatuses = token === publishableKey ? [400, 401, 403] : [400, 403]
     const explicitEmail = await api('/rest/v1/contests?select=created_by_email&limit=1', { token })
-    expectStatus(explicitEmail, deniedStatuses, `Deny ${label} explicit creator email query`)
+    expectPermissionDenied(explicitEmail, `Deny ${label} explicit creator email query`)
 
     const wildcardEmail = await api('/rest/v1/contests?select=*&limit=1', { token })
-    expectStatus(wildcardEmail, deniedStatuses, `Deny ${label} wildcard query containing creator email`)
+    expectPermissionDenied(wildcardEmail, `Deny ${label} wildcard query containing creator email`)
 
     const allowed = await api(`/rest/v1/contests?select=${contestFields}&limit=1`, { token })
     const allowedRows = asRows(expectStatus(allowed, 200, `Allow ${label} non-sensitive contest projection`))
@@ -196,20 +227,38 @@ async function main() {
   }
 
   const anonymousContest = await insertContest(publishableKey, 'Anonymous contest', futureStart, creator.id)
-  expectStatus(anonymousContest, [401, 403], 'Deny anonymous contest insertion')
+  expectPermissionDenied(anonymousContest, 'Deny anonymous contest insertion')
 
   const anonymousRegistration = await api('/rest/v1/contest_registrations', {
     method: 'POST',
     body: { contest_id: futureContest.id, user_id: creator.id }
   })
-  expectStatus(anonymousRegistration, [401, 403], 'Deny anonymous registration')
+  expectPermissionDenied(anonymousRegistration, 'Deny anonymous registration')
+
+  const nonWhitelistedEmail = await insertContest(
+    creator.token,
+    'Contains privileged creator email',
+    futureStart,
+    creator.id,
+    { created_by_email: 'creator@example.test' }
+  )
+  expectPermissionDenied(nonWhitelistedEmail, 'Reject created_by_email in an authenticated contest insert')
+
+  const nonWhitelistedId = await insertContest(
+    creator.token,
+    'Contains caller-supplied id',
+    futureStart,
+    creator.id,
+    { id: randomUUID() }
+  )
+  expectPermissionDenied(nonWhitelistedId, 'Reject a contest id outside the six-column insert grant')
 
   const ownContest = await insertContest(creator.token, 'Task 3 creator-owned contest', futureStart, creator.id)
   const ownContestRows = asRows(expectStatus(ownContest, 201, 'Allow contest creator to insert without created_by_email'))
   assert.equal(ownContestRows[0].created_by, creator.id, 'Contest insert wrote the authenticated owner')
 
   const impersonatedContest = await insertContest(creator.token, 'Impersonated contest', futureStart, outsider.id)
-  expectStatus(impersonatedContest, 403, 'Deny contest insert impersonating another creator')
+  expectPermissionDenied(impersonatedContest, 'Deny contest insert impersonating another creator')
 
   const ownRegistration = await api('/rest/v1/contest_registrations', {
     method: 'POST',
@@ -223,14 +272,28 @@ async function main() {
     token: contestant.token,
     body: { contest_id: futureContest.id, user_id: outsider.id }
   })
-  expectStatus(impersonatedRegistration, 403, 'Deny registration for a different user id')
+  expectPermissionDenied(impersonatedRegistration, 'Deny registration for a different user id')
 
   const lateRegistration = await api('/rest/v1/contest_registrations', {
     method: 'POST',
     token: outsider.token,
     body: { contest_id: startedContest.id, user_id: outsider.id }
   })
-  expectStatus(lateRegistration, 403, 'Deny self-registration after contest start')
+  expectPermissionDenied(lateRegistration, 'Deny self-registration after contest start')
+
+  const ownRegistrationDelete = await api(
+    `/rest/v1/contest_registrations?contest_id=eq.${futureContest.id}&user_id=eq.${contestant.id}`,
+    { method: 'DELETE', token: contestant.token }
+  )
+  expectStatus(ownRegistrationDelete, [200, 204], 'Allow a user to delete their own registration')
+  const ownRegistrationAfterDelete = await api(
+    `/rest/v1/contest_registrations?select=id&contest_id=eq.${futureContest.id}&user_id=eq.${contestant.id}`,
+    { token: contestant.token }
+  )
+  assert.deepEqual(
+    expectStatus(ownRegistrationAfterDelete, 200, 'Confirm own registration was deleted'),
+    []
+  )
 
   const futureQuestionsPath = `/rest/v1/contest_questions?select=id,title,order_index&contest_id=eq.${futureContest.id}&order=order_index.asc`
   const creatorQuestions = await api(futureQuestionsPath, { token: creator.token })
@@ -245,17 +308,35 @@ async function main() {
 
   const startedQuestionsPath = `/rest/v1/contest_questions?select=id,title&contest_id=eq.${startedContest.id}`
 
-  for (const token of [publishableKey, outsider.token]) {
-    const result = await api(startedQuestionsPath, { token })
-    const label = token === publishableKey ? 'anonymous' : 'unregistered authenticated'
-    assert.deepEqual(expectStatus(result, 200, `Deny ${label} direct question API access`), [])
-  }
+  const anonymousQuestions = await api(startedQuestionsPath)
+  expectDeniedRows(anonymousQuestions, 'Deny anonymous question access')
+
+  const outsiderQuestions = await api(startedQuestionsPath, { token: outsider.token })
+  assert.deepEqual(
+    expectStatus(outsiderQuestions, 200, 'Unregistered authenticated user receives 200 without question rows'),
+    []
+  )
 
   const registeredQuestions = await api(startedQuestionsPath, { token: contestant.token })
+  const registeredQuestionRows = expectStatus(registeredQuestions, 200, 'Registered user reads questions after start')
+  assert.equal(registeredQuestionRows.length, 1, 'Started contest should expose its question to a registrant')
+
+  const outsiderQuestion = await insertQuestion(outsider.token, futureContest.id, 'Question from non-creator', 10)
+  expectPermissionDenied(outsiderQuestion, 'Deny question insert by a non-creator')
+
+  const outsiderRegistrationDelete = await api(
+    `/rest/v1/contest_registrations?contest_id=eq.${startedContest.id}&user_id=eq.${contestant.id}`,
+    { method: 'DELETE', token: outsider.token }
+  )
+  expectStatus(outsiderRegistrationDelete, [200, 204], 'Process outsider delete request without allowing row deletion')
+  const protectedRegistration = await api(
+    `/rest/v1/contest_registrations?select=id&contest_id=eq.${startedContest.id}&user_id=eq.${contestant.id}`,
+    { key: secretKey, token: secretKey }
+  )
   assert.equal(
-    expectStatus(registeredQuestions, 200, 'Registered user reads questions after start').length,
+    expectStatus(protectedRegistration, 200, 'Confirm another user cannot delete a registration').length,
     1,
-    'Started contest should expose its question to a registrant'
+    'Registered contestant row must survive an outsider deletion attempt'
   )
 
   const competingWrites = await Promise.all([
@@ -272,7 +353,32 @@ async function main() {
   assert.deepEqual(indices, [0, 1, 2], 'Unique and sequential final question indices')
   assert.equal(new Set(indices).size, indices.length, 'No duplicate indices remain')
 
-  console.log('Task 3 Supabase integration tests passed')
+  const concurrentQuestion = finalRows.find(row => row.order_index === 2)
+  assert.ok(concurrentQuestion, 'Expected one surviving concurrent question')
+  const outsiderQuestionDelete = await api(
+    `/rest/v1/contest_questions?id=eq.${concurrentQuestion.id}`,
+    { method: 'DELETE', token: outsider.token }
+  )
+  expectStatus(outsiderQuestionDelete, [200, 204], 'Process outsider question deletion without allowing it')
+  const protectedQuestion = await api(
+    `/rest/v1/contest_questions?select=id&id=eq.${concurrentQuestion.id}`,
+    { token: creator.token }
+  )
+  assert.equal(
+    expectStatus(protectedQuestion, 200, 'Confirm outsider cannot delete the creator question').length,
+    1,
+    'Creator question must survive an outsider deletion attempt'
+  )
+  const creatorQuestionDelete = await api(
+    `/rest/v1/contest_questions?id=eq.${concurrentQuestion.id}`,
+    { method: 'DELETE', token: creator.token }
+  )
+  expectStatus(creatorQuestionDelete, [200, 204], 'Allow creator to delete their own question')
+  const afterCreatorDelete = await api(futureQuestionsPath, { token: creator.token })
+  const afterDeleteRows = expectStatus(afterCreatorDelete, 200, 'Read remaining questions after creator deletion')
+  assert.deepEqual(afterDeleteRows.map(row => row.order_index), [0, 1], 'Remaining questions keep their ordering after deletion')
+
+  console.log('Task 3 explicit-grants Supabase integration tests passed')
 }
 
 main().catch(error => {
