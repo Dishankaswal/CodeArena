@@ -35,6 +35,8 @@ CodeArena is a full-stack competitive programming platform inspired by platforms
 •	Styling: Tailwind CSS
 •	Hosting: GitHub Pages / Vercel (optional)
 ⚙️ Installation & Setup
+Prerequisites: Node.js 22 or newer, as declared in `package.json` under `engines`.
+
 1. Clone the repo:
    git clone https://github.com/Dishankaswal/CodeArena.git
    cd CodeArena

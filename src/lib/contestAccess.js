@@ -16,12 +16,16 @@ export function nextQuestionOrderIndex(questions) {
   ) + 1
 }
 
-export async function loadContestQuestions(client, contestId) {
-  const { data, error } = await client
+export async function loadContestQuestions(client, contestId, signal) {
+  let query = client
     .from('contest_questions')
     .select(QUESTION_FIELDS)
     .eq('contest_id', contestId)
     .order('order_index', { ascending: true })
+
+  if (signal) query = query.abortSignal(signal)
+
+  const { data, error } = await query
 
   if (error) throw error
   return data || []
@@ -33,7 +37,8 @@ export async function loadVisibleQuestions({
   userId,
   isRegistered,
   now = Date.now(),
+  signal,
 }) {
   if (!canReadQuestions({ contest, userId, isRegistered, now })) return []
-  return loadContestQuestions(client, contest.id)
+  return loadContestQuestions(client, contest.id, signal)
 }

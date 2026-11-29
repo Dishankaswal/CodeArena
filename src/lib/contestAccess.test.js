@@ -18,7 +18,8 @@ function createQuestionClient(data, error = null) {
     tables: [],
     fields: [],
     filters: [],
-    orders: []
+    orders: [],
+    abortSignals: []
   }
   const builder = {
     select(fields) {
@@ -31,6 +32,10 @@ function createQuestionClient(data, error = null) {
     },
     order(...args) {
       calls.orders.push(args)
+      return builder
+    },
+    abortSignal(signal) {
+      calls.abortSignals.push(signal)
       return builder
     },
     then(resolve, reject) {
@@ -149,4 +154,20 @@ test('next question index starts at zero and fills no earlier deletion gaps', ()
     { order_index: 1 },
     { order_index: 3 }
   ]), 6)
+})
+
+test('question queries forward the retry abort signal to Supabase', async () => {
+  const controller = new AbortController()
+  const { client, calls } = createQuestionClient(orderedQuestions)
+
+  await loadVisibleQuestions({
+    client,
+    contest: startedContest,
+    userId: 'contestant-1',
+    isRegistered: true,
+    now,
+    signal: controller.signal
+  })
+
+  assert.deepEqual(calls.abortSignals, [controller.signal])
 })

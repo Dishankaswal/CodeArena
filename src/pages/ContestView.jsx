@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
 import { canReadQuestions, loadVisibleQuestions } from '../lib/contestAccess'
+import { startQuestionRetry } from '../lib/questionRetry'
 import CodeCompiler from '../components/CodeCompiler'
 import './ContestView.css'
 
@@ -15,6 +16,7 @@ function ContestView({ user }) {
   const [timeLeft, setTimeLeft] = useState('')
   const [selectedQuestion, setSelectedQuestion] = useState(null)
   const [registrationError, setRegistrationError] = useState('')
+  const [questionRetryExpired, setQuestionRetryExpired] = useState(false)
   const hasContestStartedRef = useRef(false)
 
   useEffect(() => {
@@ -110,7 +112,11 @@ function ContestView({ user }) {
       await fetchContestData()
     } catch (error) {
       console.error('Error registering:', error)
-      setRegistrationError('Registration is only allowed before the contest starts.')
+      if (error?.code === '42501') {
+        setRegistrationError('Registration is only allowed before the contest starts.')
+      } else {
+        setRegistrationError('Unable to register for this contest. Please try again.')
+      }
     }
   }
 
@@ -132,6 +138,33 @@ function ContestView({ user }) {
     userId: user?.id,
     isRegistered
   })
+  const shouldRetryQuestions =
+    !loading
+    && isRegistered
+    && contest?.created_by !== user?.id
+    && hasContestStarted()
+    && questions.length === 0
+
+  useEffect(() => {
+    setQuestionRetryExpired(false)
+    if (!shouldRetryQuestions) return
+
+    const cancelRetry = startQuestionRetry({
+      loadQuestions: (now, signal) => loadVisibleQuestions({
+        client: supabase,
+        contest,
+        userId: user.id,
+        isRegistered,
+        now,
+        signal
+      }),
+      onLoaded: setQuestions,
+      onExpire: () => setQuestionRetryExpired(true),
+      onError: error => console.error('Error retrying question load:', error)
+    })
+
+    return cancelRetry
+  }, [shouldRetryQuestions, contest, contestId, user])
 
   if (loading) {
     return (
@@ -262,6 +295,13 @@ function ContestView({ user }) {
             <div className="select-icon">👆</div>
             <h3>Select a problem to start</h3>
             <p>Choose a problem from above to view details and write your solution</p>
+            {shouldRetryQuestions && (
+              <p className={questionRetryExpired ? 'error-message' : ''}>
+                {questionRetryExpired
+                  ? 'Questions are not available yet. Retrying has stopped; please refresh in a moment.'
+                  : 'Questions are being prepared. Retrying automatically…'}
+              </p>
+            )}
           </div>
         )}
       </div>
