@@ -11,7 +11,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "node --test \"src/**/*.test.js\"",
-    "test:db": "node scripts/test-supabase-task3.js"
+    "test:db": "node scripts/test-supabase-task3.js",
+    "test:db:fresh": "bash scripts/test-task3-fresh-database.sh",
+    "test:db:reset": "bash scripts/reset-and-test-supabase-task3.sh"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.78.0",

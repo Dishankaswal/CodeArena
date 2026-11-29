@@ -70,6 +70,24 @@ Database integration checks require a disposable Supabase instance with the revi
 
 The suite is excluded from the default `npm test` command because it requires credentials and writes integration data. Remote database writes are refused by default; set `SUPABASE_ALLOW_REMOTE_TEST=true` only after independently confirming the configured project is disposable and approved for testing.
 
+For an isolated grant-matrix run, `npm run test:db:fresh` creates a disposable PostgreSQL 17 container, deliberately seeds legacy table/column/PUBLIC and inherited-role privileges, applies migrations, and verifies their removal using real database roles. The container is stopped and removed when the run finishes. No existing Supabase database is reset, and Docker is the only requirement for this check.
+
+To run the full Auth/REST flow from an empty local Supabase, use the separately guarded command:
+   CODEARENA_ALLOW_LOCAL_RESET=DELETE_TEST_DATA npm run test:db:reset
+
+That command explicitly resets the entire local Supabase before running the integration suite. The guard prevents the reset unless it is deliberately enabled. Never enable it on a database containing data you want to keep. Supabase CLI credentials stay in process memory, and test output does not print or log local keys.
+
+To inspect hosted table/column privileges without modifying them, run these read-only inventories for raw ACLs, PUBLIC, and role membership separately:
+   supabase db query --remote --read-only --file supabase/tests/current_public_grants.sql
+   supabase db query --remote --read-only --file supabase/tests/current_role_memberships.sql
+
+Before deploying, also run the effective matrix check:
+   supabase db query --remote --read-only --file supabase/tests/task_3_effective_privilege_check.sql
+
+The check accounts for inherited privileges as well as direct grants and fails with `TASK3_INHERITED_PRIVILEGE_BLOCKER` if access exceeds the matrix. Stop deployment and review the implicated roles. Remediate only the specific unwanted privilege, without automatically removing memberships, then rerun the check. `task_3_targeted_remediation.sql` demonstrates that on the disposable fixture's parent role only; do not run it blindly against another role.
+
+Apply the reviewed migration through the approved deployment process to change hosted grants; do not use an ad-hoc SQL-editor grant fix. Hidden test-case storage and server-side judging remain covered by Task 4, not this grant matrix.
+
 🧠 Folder Structure
 📦 CodeArena
  ┣ 📂 src
