@@ -7,14 +7,18 @@ function Home({ user }) {
   const [contests, setContests] = useState([])
   const [activeTab, setActiveTab] = useState('running')
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
 
   useEffect(() => {
     fetchContests()
   }, [])
 
   const fetchContests = async () => {
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 10000)
     try {
       setLoading(true)
+      setLoadError('')
       // Fetch contests with registration counts
       const { data: contestsData, error: contestsError } = await supabase
         .from('contests')
@@ -30,6 +34,7 @@ function Home({ user }) {
           contest_registrations(count)
         `)
         .order('start_time', { ascending: true })
+        .abortSignal(controller.signal)
 
       if (contestsError) throw contestsError
 
@@ -56,31 +61,9 @@ function Home({ user }) {
       setContests(formattedContests)
     } catch (error) {
       console.error('Error fetching contests:', error)
-      // Fallback to sample data if no contests exist yet
-      if (error.message.includes('relation "contests" does not exist')) {
-        const sampleContests = [
-          {
-            id: 'sample-1',
-            title: 'Weekly Contest 475',
-            date: 'Sunday 8:00 AM GMT+5:30',
-            startTime: new Date('2024-12-08T08:00:00').getTime(),
-            type: 'weekly',
-            gradient: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-            registered: []
-          },
-          {
-            id: 'sample-2',
-            title: 'Biweekly Contest 169',
-            date: 'Saturday 8:00 PM GMT+5:30',
-            startTime: new Date('2024-12-07T20:00:00').getTime(),
-            type: 'biweekly',
-            gradient: 'linear-gradient(135deg, #0f766e 0%, #14b8a6 100%)',
-            registered: []
-          }
-        ]
-        setContests(sampleContests)
-      }
+      setLoadError('Could not load contests. Please try again.')
     } finally {
+      clearTimeout(timeout)
       setLoading(false)
     }
   }
@@ -140,25 +123,6 @@ function Home({ user }) {
     return endTime <= now
   })
 
-  if (loading) {
-    return (
-      <div className="home">
-        <div className="hero">
-          <div className="trophy-large">🏆</div>
-          <h1 className="hero-title">
-            <span className="brand">CodeArena</span> Challenges
-          </h1>
-          <p className="hero-subtitle">Contest every week. Compete and see your ranking!</p>
-        </div>
-        <div className="contests-section">
-          <div className="container">
-            <div className="loading">Loading contests...</div>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
   return (
     <div className="home">
       <div className="hero">
@@ -193,7 +157,14 @@ function Home({ user }) {
           </div>
 
           <div className="contests-grid">
-            {activeTab === 'running' ? (
+            {loading ? (
+              <p className="loading" role="status">Loading contests...</p>
+            ) : loadError ? (
+              <div className="no-contests" role="alert">
+                <p>{loadError}</p>
+                <button className="tab" onClick={fetchContests}>Try again</button>
+              </div>
+            ) : activeTab === 'running' ? (
               runningContests.length > 0 ? (
                 runningContests.map(contest => (
                   <ContestCard
