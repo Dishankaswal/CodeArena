@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
 import { loadContestQuestions, nextQuestionOrderIndex } from '../lib/contestAccess'
+import { sanitizeDescription } from '../lib/sanitize'
 import './AddQuestions.css'
 
 function AddQuestions({ user }) {
@@ -79,7 +80,7 @@ function AddQuestions({ user }) {
         .insert({
           contest_id: contestId,
           title: formData.title,
-          description: formData.description,
+          description: sanitizeDescription(formData.description),
           difficulty: formData.difficulty,
           points: formData.points,
           order_index: nextQuestionOrderIndex(questions),
@@ -190,7 +191,7 @@ Return ONLY the HTML content, no explanations or markdown.`,
         // Clean up the response - remove markdown code blocks if present
         htmlContent = htmlContent.replace(/```html\n?/g, '').replace(/```\n?/g, '').trim()
 
-        setFormData({ ...formData, description: htmlContent })
+        setFormData({ ...formData, description: sanitizeDescription(htmlContent) })
         setShowAiGenerator(false)
         setRawProblemText('')
       } else {
