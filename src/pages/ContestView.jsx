@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
 import { canReadQuestions, loadVisibleQuestions } from '../lib/contestAccess'
+import { sanitizeDescription } from '../lib/sanitize'
 import { startQuestionRetry } from '../lib/questionRetry'
 import CodeCompiler from '../components/CodeCompiler'
 import './ContestView.css'
@@ -274,7 +275,7 @@ function ContestView({ user }) {
                 <h3>Problem Description</h3>
                 <div 
                   className="problem-content"
-                  dangerouslySetInnerHTML={{ __html: selectedQuestion.description }}
+                  dangerouslySetInnerHTML={{ __html: sanitizeDescription(selectedQuestion.description) }}
                 />
               </div>
             </div>

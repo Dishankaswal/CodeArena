@@ -1,7 +1,8 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
 import { loadContestQuestions, nextQuestionOrderIndex } from '../lib/contestAccess'
+import { sanitizeDescription } from '../lib/sanitize'
 import './AddQuestions.css'
 
 function AddQuestions({ user }) {
@@ -22,6 +23,7 @@ function AddQuestions({ user }) {
   const [showAiGenerator, setShowAiGenerator] = useState(false)
   const [geminiApiKey, setGeminiApiKey] = useState(localStorage.getItem('gemini_api_key') || '')
   const navigate = useNavigate()
+  const descriptionPreview = useMemo(() => sanitizeDescription(formData.description), [formData.description])
 
   useEffect(() => {
     fetchContest()
@@ -79,7 +81,7 @@ function AddQuestions({ user }) {
         .insert({
           contest_id: contestId,
           title: formData.title,
-          description: formData.description,
+          description: descriptionPreview,
           difficulty: formData.difficulty,
           points: formData.points,
           order_index: nextQuestionOrderIndex(questions),
@@ -160,11 +162,12 @@ function AddQuestions({ user }) {
 - Use <p> for paragraphs
 - Use <ul> and <li> for lists
 - Use <pre> and <code> for code examples and sample inputs/outputs
+- Escape literal & as &amp;, < as &lt;, and > as &gt; inside code and examples; preserve every character
 - Use <strong> for emphasis
 - Use <br> for line breaks where needed
 - Make it visually clear and easy to read
 - Do NOT include <!DOCTYPE>, <html>, <head>, or <body> tags - only the content HTML
-- Use inline styles sparingly, prefer semantic HTML
+- Do not use inline styles or attributes
 
 Problem Statement:
 ${rawProblemText}
@@ -190,7 +193,7 @@ Return ONLY the HTML content, no explanations or markdown.`,
         // Clean up the response - remove markdown code blocks if present
         htmlContent = htmlContent.replace(/```html\n?/g, '').replace(/```\n?/g, '').trim()
 
-        setFormData({ ...formData, description: htmlContent })
+        setFormData(previous => ({ ...previous, description: htmlContent }))
         setShowAiGenerator(false)
         setRawProblemText('')
       } else {
@@ -323,8 +326,16 @@ Return ONLY the HTML content, no explanations or markdown.`,
               rows="6"
             />
             <small className="description-hint">
-              💡 Tip: You can write HTML directly or use the AI generator above
+              In HTML and code samples, write literal &lt;, &gt;, and &amp; as
+              {' '}<code>&amp;lt;</code>, <code>&amp;gt;</code>, and <code>&amp;amp;</code>.
+              Check the preview before saving.
             </small>
+            <div className="description-preview" aria-label="Sanitized description preview">
+              <h4>Preview</h4>
+              {descriptionPreview
+                ? <div dangerouslySetInnerHTML={{ __html: descriptionPreview }} />
+                : <p>Your description preview will appear here.</p>}
+            </div>
           </div>
 
           <div className="form-row">
