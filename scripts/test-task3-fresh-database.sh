@@ -30,7 +30,10 @@ docker run \
 
 ready=0
 for _ in {1..60}; do
-  if docker exec "$container_name" pg_isready --username postgres --dbname codearena --quiet; then
+  # pg_isready can succeed during the image's temporary initialization server,
+  # before POSTGRES_DB has been created. Verify an actual connection instead.
+  if docker exec "$container_name" psql --username postgres --dbname codearena \
+    --tuples-only --no-align --command 'SELECT 1' >/dev/null 2>&1; then
     ready=1
     break
   fi
