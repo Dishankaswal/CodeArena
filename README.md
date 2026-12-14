@@ -35,7 +35,7 @@ CodeArena is a full-stack competitive programming platform inspired by platforms
 •	Styling: Tailwind CSS
 •	Hosting: GitHub Pages / Vercel (optional)
 ⚙️ Installation & Setup
-Prerequisites: Node.js 22 or newer, as declared in `package.json` under `engines`.
+Prerequisites: Node.js 22.13 or newer, as declared in `package.json` under `engines`.
 
 1. Clone the repo:
    git clone https://github.com/Dishankaswal/CodeArena.git
@@ -56,9 +56,21 @@ Prerequisites: Node.js 22 or newer, as declared in `package.json` under `engines
 
 6. Visit http://localhost:5173
 
-7. Run the dependency-free access tests and production build:
+7. Run lint, unit/DOM tests, and the production build:
+   npm run lint
    npm test
    npm run build
+
+The React DOM tests use an explicit Supabase mock; they do not contact the configured
+project. Edge Function tests should be added to CI when those functions are added.
+`npm run check:secrets` checks source for forbidden credential patterns and runs
+Gitleaks. On pull requests, CI scans the commit range as well as the current source.
+A live project connection, Gemini quota, and real executor isolation are separate
+release checks, not implied by CI.
+
+The GitHub Actions workflow runs install, audit, lint, tests, build, secret scanning,
+and disposable database grants checks on pushes and pull requests.
+It is ready for review; it does not deploy the application.
 
 Task 3 restricts question rows to creators and registered contestants after the contest starts. Hidden test-case storage and server-side judging remain a separate follow-up; the current `test_cases` field is still available to clients that are allowed to read those rows.
 
