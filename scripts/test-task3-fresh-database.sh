@@ -30,7 +30,10 @@ docker run \
 
 ready=0
 for _ in {1..60}; do
-  if docker exec "$container_name" pg_isready --username postgres --dbname codearena --quiet; then
+  # pg_isready can succeed during the image's temporary initialization server,
+  # before POSTGRES_DB has been created. Verify an actual connection instead.
+  if docker exec "$container_name" psql --username postgres --dbname codearena \
+    --tuples-only --no-align --command 'SELECT 1' >/dev/null 2>&1; then
     ready=1
     break
   fi
@@ -82,6 +85,23 @@ done
 
 printf '\nValidating explicit grants and participant RLS with real database roles...\n'
 run_sql < "$project_root/supabase/tests/task_3_explicit_grants.sql"
+printf 'Verifying a registered participant cannot delete a creator question...\n'
+{ printf '%s\n' 'BEGIN;'; cat "$project_root/supabase/tests/task_3_registered_delete.sql"; printf '%s\n' 'ROLLBACK;'; } | run_sql
+printf 'Checking that an open question DELETE policy is detected...\n'
+set +e
+mutation_output="$(
+  { printf '%s\n' 'BEGIN;' 'CREATE POLICY task3_ci_open_delete ON public.contest_questions FOR DELETE TO authenticated USING (true);';
+    cat "$project_root/supabase/tests/task_3_registered_delete.sql";
+    printf '%s\n' 'ROLLBACK;'; } | run_sql 2>&1
+)"
+mutation_status=$?
+set -e
+if [[ "$mutation_status" -eq 0 || "$mutation_output" != *'Registered participant cannot delete a creator question'* ]]; then
+  printf '%s\n' "$mutation_output" >&2
+  printf 'Expected the registered-participant DELETE assertion to reject the open policy.\n' >&2
+  exit 1
+fi
+printf 'PASS: An open DELETE policy was caught; its transaction rolled back.\n'
 
 printf '\nTable and public-column privilege inventory (read-only):\n'
 run_sql < "$project_root/supabase/tests/current_public_grants.sql"

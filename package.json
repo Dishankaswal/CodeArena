@@ -10,10 +10,13 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test \"src/**/*.test.js\"",
+    "lint": "eslint .",
+    "test": "node --test --import ./src/test/register-jsx.mjs \"src/**/*.test.js\" \"src/**/*.test.jsx\"",
     "test:db": "node scripts/test-supabase-task3.js",
     "test:db:fresh": "bash scripts/test-task3-fresh-database.sh",
-    "test:db:reset": "bash scripts/reset-and-test-supabase-task3.sh"
+    "test:db:reset": "bash scripts/reset-and-test-supabase-task3.sh",
+    "check:secrets": "bash scripts/check-secrets.sh",
+    "audit:prod": "npm audit --omit=dev --audit-level=high"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.78.0",

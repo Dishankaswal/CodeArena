@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import './CodeCompiler.css'
 
-function CodeCompiler({ questionId, language = 'javascript', testCases = [] }) {
+function CodeCompiler({ language = 'javascript', testCases = [] }) {
   const [code, setCode] = useState(getDefaultCode(language))
   const [output, setOutput] = useState('')
   const [isRunning, setIsRunning] = useState(false)
@@ -212,7 +212,7 @@ solution();`,
     summary += `   TEST RESULTS: ${passedCount}/${totalCount} PASSED\n`
     summary += `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n`
     
-    results.forEach((result, index) => {
+    results.forEach(result => {
       summary += `Test Case ${result.testCase}: ${result.passed ? '✅ PASSED' : '❌ FAILED'}\n`
       summary += `Input: ${result.input || '(empty)'}\n`
       summary += `Expected: ${result.expectedOutput || '(empty)'}\n`
