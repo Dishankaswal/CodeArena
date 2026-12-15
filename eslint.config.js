@@ -2,7 +2,7 @@ import js from '@eslint/js'
 import globals from 'globals'
 
 export default [
-  { ignores: ['dist/**', 'coverage/**', '.matilda/**', 'supabase/functions/**', 'supabase/.temp/**'] },
+  { ignores: ['dist/**', 'coverage/**', '.matilda/**', 'supabase/.temp/**'] },
   {
     files: ['**/*.{js,jsx,cjs,mjs}'],
     languageOptions: {

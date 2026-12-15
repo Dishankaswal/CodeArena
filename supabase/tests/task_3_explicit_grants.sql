@@ -400,6 +400,8 @@ SELECT pg_temp.assert_true(
 );
 
 DO $$
+DECLARE
+  deleted_count integer;
 BEGIN
   SET LOCAL ROLE authenticated;
   PERFORM set_config('request.jwt.claim.sub', '20000000-0000-0000-0000-000000000002', true);
@@ -410,6 +412,12 @@ BEGIN
     ),
     'Registered participant can read a question once the contest starts'
   );
+
+  DELETE FROM public.contest_questions
+  WHERE id = '70000000-0000-0000-0000-000000000070';
+  GET DIAGNOSTICS deleted_count = ROW_COUNT;
+  PERFORM pg_temp.assert_true(deleted_count = 0,
+    'Registered participant cannot delete a creator question');
 
   BEGIN
     INSERT INTO public.contest_questions (

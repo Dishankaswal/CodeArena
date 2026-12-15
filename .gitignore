@@ -36,9 +36,7 @@ lerna-debug.log*
 *~
 
 # Local review artifacts
-.matilda/reviews/
-.matilda/review-cache/
-.matilda/tmp/
+.matilda/
 
 # Legacy local Supabase config (use .env instead)
 /supabase.config.js
